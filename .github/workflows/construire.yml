@@ -1,0 +1,116 @@
+# Compile le serveur et le mod client sous Windows, puis construit et publie l'image Docker.
+# Aucun fichier du jeu n'est utilise ni publie.
+name: Construire
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  AMONT: EvanTrow/dirt-town-server
+  AMONT_COMMIT: fa922d7b9fadca7dac62388ec368e456916b1222 # 0.6.0, jeu 27535554
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.AMONT }}
+          ref: ${{ env.AMONT_COMMIT }}
+          path: src
+      - name: Ajouter la limite de vehicules
+        run: python sources/appliquer.py src
+
+      - name: Cache de GameNetworkingSockets
+        id: gns
+        uses: actions/cache@v4
+        with:
+          path: gns
+          key: gns-1.6.1-${{ hashFiles('src/deploy/vcpkg/**') }}
+      - name: Compiler GameNetworkingSockets
+        if: steps.gns.outputs.cache-hit != 'true'
+        run: |
+          $v = $env:VCPKG_INSTALLATION_ROOT
+          & "$v\vcpkg.exe" install gamenetworkingsockets:x64-windows "--overlay-ports=$PWD\src\deploy\vcpkg\ports"
+          if ($LASTEXITCODE) { throw "vcpkg a echoue" }
+          New-Item -ItemType Directory -Force gns | Out-Null
+          Copy-Item "$v\installed\x64-windows\bin\*.dll" gns
+
+      - name: Compiler le serveur et le mod client (avec les tests du projet)
+        run: .\src\build.ps1
+
+      - name: Ranger les fichiers
+        run: |
+          New-Item -ItemType Directory -Force dist, client | Out-Null
+          Copy-Item gns\*.dll dist
+          Copy-Item src\build\steam_api64.dll dist
+          if (-not (Test-Path dist\GameNetworkingSockets.dll)) { throw "GameNetworkingSockets.dll absent" }
+          Copy-Item src\build\version.dll, src\deploy\dtclient.toml.example, src\LICENSE client
+          Copy-Item src\client\fonts\LICENSES.md client\FONT-LICENSES.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mod-client-joueurs
+          path: client
+          if-no-files-found: error
+
+  image:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.AMONT }}
+          ref: ${{ env.AMONT_COMMIT }}
+          path: src
+      - run: python3 sources/appliquer.py src
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: docker/dist
+
+      - name: Construire l'image
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dirt-town-pterodactyl"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          docker build -f docker/Dockerfile \
+            --build-arg SOURCE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            -t "$IMAGE:latest" -t "$IMAGE:$GITHUB_SHA" .
+
+      # Memes contraintes que Wings : lecture seule, autre utilisateur, /tmp limite.
+      - name: Essayer l'image comme Pterodactyl
+        run: |
+          mkdir -p essai && sudo chown 988:988 essai
+          lancer() { docker run --rm --read-only --tmpfs /tmp:rw,exec,nosuid,size=100M --user 988:988 \
+            --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 -v "$PWD/essai:/home/container" "$@"; }
+          echo "--- sans le jeu : doit refuser avec un message clair"
+          if lancer "$IMAGE:latest" > sortie.txt 2>&1; then cat sortie.txt; exit 1; fi
+          cat sortie.txt; grep -q "il manque dans le dossier game/" sortie.txt
+          echo "--- Wine et Vulkan"
+          lancer -e WINEPREFIX=/home/container/.wine "$IMAGE:latest" bash -c \
+            'xvfb-run -a wine cmd /c ver && vulkaninfo --summary | grep -i llvmpipe'
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publier
+        run: |
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:$GITHUB_SHA"
+          echo "Image a mettre dans l'egg : \`$IMAGE:latest\`" >> "$GITHUB_STEP_SUMMARY"
