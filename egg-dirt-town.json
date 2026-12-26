@@ -1,0 +1,142 @@
+{
+    "_comment": "Egg Dirt Town (serveur communautaire EvanTrow/dirt-town-server, GPL-3.0)",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "exported_at": "2026-12-26T12:00:00+01:00",
+    "name": "Dirt Town",
+    "author": "contact@example.com",
+    "description": "Serveur dedie Dirt Town (Wine, sans carte graphique). Il faut 3 ports : jeu (UDP, principal), infos (UDP), page web (TCP). Les fichiers du jeu sont a copier depuis ta copie Steam dans game/.",
+    "features": null,
+    "docker_images": {
+        "Dirt Town": "ghcr.io/zotar-geek/dirt-town-pterodactyl:latest"
+    },
+    "file_denylist": [],
+    "startup": "/opt/dirt-town/demarrer.sh",
+    "config": {
+        "files": "{}",
+        "startup": "{\"done\": \"[dirt-town] SERVEUR EN LIGNE\"}",
+        "logs": "{}",
+        "stop": "^C"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/bash\n# Prepare le dossier du jeu. Les fichiers du jeu ne peuvent pas etre telecharges ici :\n# ils viennent de ta propre copie Steam.\nmkdir -p /mnt/server/game\ncat > /mnt/server/LISEZ-MOI.txt <<'FIN'\nCopie dans le dossier game/ (en SFTP), depuis ton installation Steam de Dirt Town :\n  - dirttown.exe\n  - data.pack\n  - le dossier shaders\nRien d'autre : pas de version.dll, mods ni mod_configs.\nLes sauvegardes du serveur sont dans game/serverdata/.\nFIN\necho \"Installation terminee. Copie maintenant dirttown.exe, data.pack et shaders/ dans game/.\"\n",
+            "container": "debian:bookworm-slim",
+            "entrypoint": "bash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Nom du serveur",
+            "description": "Affiche dans la liste des serveurs (F7).",
+            "env_variable": "SERVER_NAME",
+            "default_value": "Azuria Dirt Town",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:60",
+            "field_type": "text"
+        },
+        {
+            "name": "Adresse IPv4 publique",
+            "description": "L'adresse que les joueurs utilisent. La changer change l'identifiant du serveur et son dossier de sauvegardes.",
+            "env_variable": "PUBLIC_IP",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|ipv4",
+            "field_type": "text"
+        },
+        {
+            "name": "Port infos (UDP)",
+            "description": "A attribuer au serveur dans l'onglet Network. De preference le port du jeu + 1 : les joueurs n'ont alors rien a regler.",
+            "env_variable": "INFO_PORT",
+            "default_value": "27016",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|between:1024,65535",
+            "field_type": "text"
+        },
+        {
+            "name": "Port page web (TCP)",
+            "description": "Page de gestion. A attribuer au serveur dans l'onglet Network.",
+            "env_variable": "DT_WEB_PORT",
+            "default_value": "8080",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|between:1024,65535",
+            "field_type": "text"
+        },
+        {
+            "name": "Mot de passe page web",
+            "description": "Utilisateur : admin. La page est en HTTP simple et donne tous les droits sur le serveur.",
+            "env_variable": "DT_WEB_PASS",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|min:12|max:64",
+            "field_type": "text"
+        },
+        {
+            "name": "Carte",
+            "description": "flower_hill (tient sans carte graphique) ou valley (tres lente sans carte graphique).",
+            "env_variable": "HOST_SITE",
+            "default_value": "flower_hill",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:128",
+            "field_type": "text"
+        },
+        {
+            "name": "Joueurs",
+            "description": "Le jeu prevoit 4 joueurs. De 5 a 7 : experimental.",
+            "env_variable": "PLAYER_SLOTS",
+            "default_value": "4",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|between:1,7",
+            "field_type": "text"
+        },
+        {
+            "name": "Vehicules par chantier",
+            "description": "Le jeu en autorise 20.",
+            "env_variable": "VEHICLE_LIMIT",
+            "default_value": "75",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|between:20,120",
+            "field_type": "text"
+        },
+        {
+            "name": "Build Steam du jeu",
+            "description": "Doit etre celui des joueurs, sinon ils sont refuses. A changer apres une mise a jour du jeu.",
+            "env_variable": "STEAM_BUILD",
+            "default_value": "27535554",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|min:1",
+            "field_type": "text"
+        },
+        {
+            "name": "Fils de calcul",
+            "description": "Pour le calcul sans carte graphique. 8 = environ 4 coeurs utilises.",
+            "env_variable": "LP_NUM_THREADS",
+            "default_value": "8",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|between:1,32",
+            "field_type": "text"
+        },
+        {
+            "name": "Fuseau horaire",
+            "description": "Pour les redemarrages programmes.",
+            "env_variable": "TZ",
+            "default_value": "Europe/Paris",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:40",
+            "field_type": "text"
+        }
+    ]
+}
