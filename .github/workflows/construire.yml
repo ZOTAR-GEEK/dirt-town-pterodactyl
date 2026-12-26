@@ -53,6 +53,13 @@ jobs:
           Copy-Item gns\*.dll dist
           Copy-Item src\build\steam_api64.dll dist
           if (-not (Test-Path dist\GameNetworkingSockets.dll)) { throw "GameNetworkingSockets.dll absent" }
+          # Runtime VC++ 64 bits, a cote des DLL : son installateur est en 32 bits et ne tourne pas dans l'image.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1
+          if (-not $crt) { throw "runtime VC++ introuvable dans $vs" }
+          Copy-Item "$($crt.FullName)\*.dll" dist
+          foreach ($f in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") { if (-not (Test-Path "dist\$f")) { throw "$f absent" } }
+          Get-ChildItem dist | Select-Object Name, Length
           Copy-Item src\build\version.dll, src\deploy\dtclient.toml.example, src\LICENSE client
           Copy-Item src\client\fonts\LICENSES.md client\FONT-LICENSES.md
       - uses: actions/upload-artifact@v4
@@ -103,6 +110,11 @@ jobs:
           echo "--- Wine et Vulkan"
           lancer -e WINEPREFIX=/home/container/.wine "$IMAGE:latest" bash -c \
             'xvfb-run -a wine cmd /c ver && vulkaninfo --summary | grep -i llvmpipe'
+          echo "--- la partie reseau se charge dans Wine (regsvr32 : 3 = chargement impossible, 4 = chargee)"
+          code=0
+          lancer -e WINEPREFIX=/home/container/.wine "$IMAGE:latest" bash -c \
+            'xvfb-run -a wine regsvr32 /s "Z:\\opt\\dtserver\\dist\\GameNetworkingSockets.dll"' || code=$?
+          echo "code $code"; [ "$code" = 4 ] || [ "$code" = 0 ]
 
       - uses: docker/login-action@v3
         with:
